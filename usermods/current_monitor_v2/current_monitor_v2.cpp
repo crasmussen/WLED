@@ -12,18 +12,15 @@ private:
   unsigned long loopInterval = 100;
   unsigned long lastTime = 0;
   bool isEnabled = true;
-  uint8_t previousPlaylist = 0;         // Stores the playlist that was active before high-temperature activation
-  uint8_t previousPreset = 0;           // Stores the preset that was active before high-temperature activation
-  uint8_t presetToActivate = 0;         // Preset to activate when temp goes above threshold (0 = disabled)
-  float resetMargin = 2.0f;             // Margin below the activation threshold (Prevents frequent toggling when close to threshold)
-  bool isAboveThreshold = false;        // Flag to track if the high temperature preset is currently active
 
   static const int PIN_CURRENT = A0;        // ADC pin for current sensor
   static const int SAMPLE_INTERVAL = 10;    // ~10ms between samples
-  static constexpr float TRIP_CURRENT_A = 18.0f; // shut-off threshold in Amps
 
   static constexpr float ADC_TO_AMPS_SLOPE  = 0.012336f;   // calibrated from 3-point fit (322/1.078A, 610/4.382A, 925/8.525A)
   static constexpr float ADC_TO_AMPS_OFFSET = -2.974f;     // y-intercept of linear fit
+
+  float tripCurrentA = 18.0f;     // shut-off threshold in Amps (configurable)
+  float tripHysteresis = 0.5f;    // hysteresis below trip point for reset (configurable)
 
   unsigned long lastSample = 0;
   float currentAverage = 0.0f;
@@ -44,8 +41,8 @@ private:
   static const char _name[];
   static const char _enabled[];
   static const char _loopInterval[];
-  static const char _activationThreshold[];
-  static const char _presetToActivate[];
+  static const char _tripCurrent[];
+  static const char _tripHysteresis[];
 
 public:
   void setup()
@@ -85,12 +82,12 @@ public:
     rawAdcAverage = rawSum / count;
 
     // Over-current protection
-    if (currentAverage > TRIP_CURRENT_A && !tripped) {
+    if (currentAverage > tripCurrentA && !tripped) {
       tripped = true;
       bri = 0;  // turn off LEDs
       colorUpdated(CALL_MODE_DIRECT_CHANGE);
-      Serial.printf("CURRENT TRIP! %.2f A > %.0f A\n", currentAverage, TRIP_CURRENT_A);
-    } else if (tripped && currentAverage < TRIP_CURRENT_A - 0.5f) {  // 0.5A hysteresis
+      Serial.printf("CURRENT TRIP! %.2f A > %.1f A\n", currentAverage, tripCurrentA);
+    } else if (tripped && currentAverage < tripCurrentA - tripHysteresis) {
       tripped = false;
       Serial.println(F("Current safe again"));
     }
@@ -112,7 +109,7 @@ public:
   }
 
   void addToJsonInfo(JsonObject& root) {
-    if (!_enabled) return;
+    if (!isEnabled) return;
 
     JsonObject user = root["u"];
     if (user.isNull()) user = root.createNestedObject("u");
@@ -137,20 +134,16 @@ public:
     JsonObject top = root.createNestedObject(FPSTR(_name));
     top[FPSTR(_enabled)] = isEnabled;
     top[FPSTR(_loopInterval)] = loopInterval;
-    top[FPSTR(_activationThreshold)] = activationThreshold;
-    top[FPSTR(_presetToActivate)] = presetToActivate;
+    top[FPSTR(_tripCurrent)] = tripCurrentA;
+    top[FPSTR(_tripHysteresis)] = tripHysteresis;
   }
 
-    // Append useful info to the usermod settings gui
-    void appendConfigData()
-    {
-    // Display 'ms' next to the 'Loop Interval' setting
-    oappend(F("addInfo('Internal Temperature:Loop Interval', 1, 'ms');"));
-    // Display '°C' next to the 'Activation Threshold' setting
-    oappend(F("addInfo('Internal Temperature:Activation Threshold', 1, '°C');"));
-    // Display '0 = Disabled' next to the 'Preset To Activate' setting
-    oappend(F("addInfo('Internal Temperature:Preset To Activate', 1, '0 = unused');"));
-    }
+  void appendConfigData()
+  {
+    oappend(F("addInfo('Current Monitor:Loop Interval', 1, 'ms');"));
+    oappend(F("addInfo('Current Monitor:Trip Current', 1, 'A');"));
+    oappend(F("addInfo('Current Monitor:Trip Hysteresis', 1, 'A');"));
+  }
 
   bool readFromConfig(JsonObject &root)
   {
@@ -158,9 +151,9 @@ public:
     bool configComplete = !top.isNull();
     configComplete &= getJsonValue(top[FPSTR(_enabled)], isEnabled);
     configComplete &= getJsonValue(top[FPSTR(_loopInterval)], loopInterval);
-    loopInterval = max(loopInterval, minLoopInterval);    // Makes sure the loop interval isn't too small.
-    configComplete &= getJsonValue(top[FPSTR(_presetToActivate)], presetToActivate);
-    configComplete &= getJsonValue(top[FPSTR(_activationThreshold)], activationThreshold);
+    loopInterval = max(loopInterval, minLoopInterval);
+    configComplete &= getJsonValue(top[FPSTR(_tripCurrent)], tripCurrentA);
+    configComplete &= getJsonValue(top[FPSTR(_tripHysteresis)], tripHysteresis);
     return configComplete;
   }
 
@@ -173,8 +166,8 @@ public:
 const char CurrentMonitorUsermod::_name[] PROGMEM = "Current Monitor";
 const char CurrentMonitorUsermod::_enabled[] PROGMEM = "Enabled";
 const char CurrentMonitorUsermod::_loopInterval[] PROGMEM = "Loop Interval";
-const char CurrentMonitorUsermod::_activationThreshold[] PROGMEM = "Activation Threshold";
-const char CurrentMonitorUsermod::_presetToActivate[] PROGMEM = "Preset To Activate";
+const char CurrentMonitorUsermod::_tripCurrent[] PROGMEM = "Trip Current";
+const char CurrentMonitorUsermod::_tripHysteresis[] PROGMEM = "Trip Hysteresis";
 
 static CurrentMonitorUsermod current_monitor_v2;
 REGISTER_USERMOD(current_monitor_v2);
