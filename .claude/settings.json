@@ -1,5 +1,15 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(git fetch *)",
+      "Bash(pio --version)",
+      "Read(//Users/crasmussen/.platformio/**)",
+      "Read(//Users/crasmussen/.platformio/penv/bin/**)",
+      "Bash(~/.platformio/penv/bin/pio --version)",
+      "Bash(~/.platformio/penv/bin/pio run *)",
+      "Bash(git --no-pager log --oneline -3)",
+      "Bash(git --no-pager status --short)"
+    ],
     "additionalDirectories": [
       "/Users/crasmussen/Documents/projects/009_LED_Wall_Panel/WLED/usermods"
     ]
