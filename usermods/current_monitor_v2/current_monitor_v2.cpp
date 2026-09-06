@@ -26,8 +26,13 @@ private:
   float currentAverage = 0.0f;
   bool tripped = false;
 
-  // Circular buffer for 10-sample moving average
-  static const uint8_t BUFFER_SIZE = 10;
+  // Circular buffer for the moving average used by the over-current trip.
+  // NOTE: one sample is taken per loop() pass, i.e. once every loopInterval ms
+  // (clamped to minLoopInterval = 1000). The trip therefore reacts over a
+  // window of BUFFER_SIZE * loopInterval, not the SAMPLE_INTERVAL below --
+  // that constant is unused. At 5 samples / 1000 ms this is a ~5 s window,
+  // halved from the previous 10.
+  static const uint8_t BUFFER_SIZE = 5;
   float samples[BUFFER_SIZE] = {0};
   int rawSamples[BUFFER_SIZE] = {0};
   uint8_t idx = 0;
